@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Помощник FunPay</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="description" content="Личный помощник продавца: напоминалка о поднятии лотов с настраиваемым интервалом, шаблоны описаний и ответов с копированием, перевод описаний через Google Переводчик, калькулятор цены с комиссией и учёт заказов. Не подключается к аккаунту и сайту, данные хранятся в браузере. Светлая и тёмная тема, рассчитано на телефон.">
+<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style>
+<style>
+/* Layout: one narrow column; five tabs in a scrolling row; each tab is a stack of panels. Teal on green-tinted neutrals. */
+:root {
+  --bg: #f2f5f4; --surface: #ffffff; --surface2: #e8eeec; --fg: #14201e; --muted: #5a6b68;
+  --line: #d3dcd9; --accent: #0f766e; --accent-fg: #ffffff; --ok: #16794a; --warn: #b45309; --bad: #b42318;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-head: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1514; --surface: #162120; --surface2: #1e2c2a; --fg: #e6efed; --muted: #94a8a4;
+    --line: #2b3d3a; --accent: #4fd1c0; --accent-fg: #06201c; --ok: #5fd39a; --warn: #f0b35a; --bad: #ff8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1514; --surface: #162120; --surface2: #1e2c2a; --fg: #e6efed; --muted: #94a8a4;
+  --line: #2b3d3a; --accent: #4fd1c0; --accent-fg: #06201c; --ok: #5fd39a; --warn: #f0b35a; --bad: #ff8a80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px 40px;
+}
+.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-family: var(--font-head); font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-family: var(--font-head); font-size: 1.1rem; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.sub { color: var(--muted); font-size: 0.9rem; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.tab { flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-weight: 500;
+  padding: 9px 14px; border-radius: 10px; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.panel { display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.row > * { min-width: 0; }
+.grow { flex: 1 1 140px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+input, select, textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; min-width: 0; }
+textarea { min-height: 110px; resize: vertical; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--surface2); color: var(--fg); padding: 9px 14px; border-radius: 9px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn.danger { color: var(--bad); }
+.btn.sm { padding: 6px 10px; font-size: 0.85rem; font-weight: 500; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font: inherit; font-size: 0.85rem; border: 1px solid var(--line); background: var(--bg); color: var(--fg); padding: 5px 11px; border-radius: 99px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.timer { font-family: var(--font-head); font-weight: 700; font-size: clamp(2.4rem, 13vw, 3.4rem); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; line-height: 1.1; }
+.timer.due { color: var(--bad); }
+.state { font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+.state.due { color: var(--bad); }
+.state.on { color: var(--ok); }
+.pill { font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--surface2); color: var(--muted); }
+.note { font-size: 0.85rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; }
+.tpl { white-space: pre-wrap; word-break: break-word; font-size: 0.92rem; max-height: 6.5em; overflow: hidden; }
+.tpl.open { max-height: none; }
+.head { display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.stat b { display: block; font-family: var(--font-head); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 0.78rem; color: var(--muted); }
+.result { font-family: var(--font-head); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.order { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.order .meta { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pos { color: var(--ok); } .neg { color: var(--bad); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg);
+  padding: 9px 16px; border-radius: 99px; font-size: 0.9rem; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5; max-width: calc(100vw - 32px); }
+.toast.show { opacity: 1; }
+.empty { color: var(--muted); text-align: center; padding: 18px 8px; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Помощник FunPay</h1>
+    <p class="sub">Работает сам по себе: к аккаунту и сайту не подключается. Данные хранятся только в этом браузере.</p>
+  </header>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <!-- Напоминалка -->
+  <section class="panel" id="p-rem" role="tabpanel" hidden>
+    <div class="card">
+      <div class="state" id="rState">Остановлено</div>
+      <div class="timer" id="rTimer">00:00:00</div>
+      <p class="sub" id="rNext"></p>
+      <div class="row">
+        <button class="btn primary grow" id="rStart" type="button">Запустить</button>
+        <button class="btn grow" id="rDone" type="button">Я поднял лоты</button>
+        <button class="btn" id="rStop" type="button">Стоп</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Интервал</h2>
+      <div class="row">
+        <label class="grow" for="rVal">Через сколько напоминать
+          <input id="rVal" type="number" inputmode="decimal" min="1" step="any" value="4">
+        </label>
+        <label class="grow" for="rUnit">Единица
+          <select id="rUnit"><option value="1">минут</option><option value="60" selected>часов</option></select>
+        </label>
+      </div>
+      <div class="chips" id="rPresets"></div>
+      <label style="flex-direction:row;align-items:center;gap:8px;font-size:.92rem;color:var(--fg)" for="rNag">
+        <input id="rNag" type="checkbox" style="width:auto"> Повторять напоминание каждую минуту, пока не нажмёте «Я поднял лоты»
+      </label>
+    </div>
+    <div class="card">
+      <h2>Сигналы</h2>
+      <div class="row">
+        <button class="btn" id="rNotif" type="button">Разрешить уведомления</button>
+        <button class="btn" id="rWake" type="button">Не гасить экран: выкл</button>
+        <button class="btn" id="rTest" type="button">Проверить звук</button>
+      </div>
+      <p class="note">Напоминание срабатывает, пока эта страница открыта (можно свернуть браузер, но не закрывать вкладку). Для надёжности поставьте ещё будильник на телефоне. Лоты нужно поднять самому на сайте.</p>
+      <div class="row"><a class="btn" href="https://funpay.com/" target="_blank" rel="noopener">Открыть FunPay</a><span class="sub" id="rCount"></span></div>
+    </div>
+  </section>
+
+  <!-- Шаблоны -->
+  <section class="panel" id="p-tpl" role="tabpanel" hidden>
+    <div class="chips" id="tKinds"></div>
+    <div id="tList" class="panel"></div>
+    <div class="card" id="tForm">
+      <h2 id="tFormTitle">Новый шаблон</h2>
+      <div class="row">
+        <label class="grow" for="tKind">Тип
+          <select id="tKind"><option>Лот</option><option>Ответ</option><option>Чат</option></select>
+        </label>
+        <label class="grow" for="tName">Название
+          <input id="tName" type="text" maxlength="80">
+        </label>
+      </div>
+      <label for="tText">Текст
+        <textarea id="tText"></textarea>
+      </label>
+      <p class="sub" id="tCount">0 символов</p>
+      <div class="row">
+        <button class="btn primary" id="tSave" type="button">Сохранить</button>
+        <button class="btn" id="tCancel" type="button" hidden>Отмена</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Перевод -->
+  <section class="panel" id="p-tr" role="tabpanel" hidden>
+    <div class="card">
+      <h2>Русский текст</h2>
+      <label for="trRu">Вставьте описание лота
+        <textarea id="trRu"></textarea>
+      </label>
+      <p class="sub" id="trCount">0 символов</p>
+      <a class="btn primary" id="trLink" href="https://translate.google.com/?sl=ru&tl=en&op=translate" target="_blank" rel="noopener">Открыть в Google Переводчике</a>
+      <p class="note">Перевод делает сам Google Переводчик в новой вкладке. Скопируйте оттуда результат и вставьте ниже. Очень длинный текст может не поместиться в ссылку, тогда вставьте его в переводчик вручную.</p>
+    </div>
+    <div class="card">
+      <h2>Английский текст</h2>
+      <label for="trEn">Результат перевода
+        <textarea id="trEn"></textarea>
+      </label>
+      <label for="trName">Название для шаблонов
+        <input id="trName" type="text" maxlength="70" placeholder="Например: Аккаунт, описание">
+      </label>
+      <div class="row">
+        <button class="btn" id="trCopy" type="button">Копировать английский</button>
+        <button class="btn primary" id="trSave" type="button">Сохранить RU и EN в шаблоны</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Цены -->
+  <section class="panel" id="p-calc" role="tabpanel" hidden>
+    <div class="card">
+      <h2>Комиссия</h2>
+      <div class="row">
+        <label class="grow" for="cComm">Комиссия FunPay, %
+          <input id="cComm" type="number" inputmode="decimal" min="0" max="99" step="any">
+        </label>
+        <label class="grow" for="cCur">Валюта
+          <input id="cCur" type="text" maxlength="4">
+        </label>
+      </div>
+      <p class="note">Укажите актуальную комиссию из вашего профиля или правил FunPay: она может меняться. Значение по умолчанию стоит для примера.</p>
+    </div>
+    <div class="card">
+      <h2>Какую цену поставить</h2>
+      <label for="cWant">Сколько хотите получить на руки
+        <input id="cWant" type="number" inputmode="decimal" min="0" step="any">
+      </label>
+      <div class="sub">Цена на сайте</div>
+      <div class="result" id="cPrice">—</div>
+    </div>
+    <div class="card">
+      <h2>Сколько получите</h2>
+      <label for="cSell">Цена лота на сайте
+        <input id="cSell" type="number" inputmode="decimal" min="0" step="any">
+      </label>
+      <div class="row">
+        <div class="grow"><div class="sub">На руки</div><div class="result" id="cNet">—</div></div>
+        <div class="grow"><div class="sub">Комиссия</div><div class="result" id="cFee">—</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Заказы -->
+  <section class="panel" id="p-ord" role="tabpanel" hidden>
+    <div class="stats" id="oStats"></div>
+    <div class="card">
+      <h2>Новый заказ</h2>
+      <label for="oItem">Что продали
+        <input id="oItem" type="text" maxlength="100">
+      </label>
+      <div class="row">
+        <label class="grow" for="oPrice">Цена
+          <input id="oPrice" type="number" inputmode="decimal" min="0" step="any">
+        </label>
+        <label class="grow" for="oCost">Ваши затраты
+          <input id="oCost" type="number" inputmode="decimal" min="0" step="any" value="0">
+        </label>
+        <label class="grow" for="oStatus">Статус
+          <select id="oStatus"><option>Ожидает</option><option>Выполнен</option><option>Возврат</option></select>
+        </label>
+      </div>
+      <button class="btn primary" id="oAdd" type="button">Добавить</button>
+    </div>
+    <div id="oList" class="panel"></div>
+    <div class="row"><button class="btn" id="oCsv" type="button">Копировать таблицу (CSV)</button></div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- storage (works even if the browser blocks it) ---------- */
+  var mem = {};
+  function load(k, d) {
+    try { var v = localStorage.getItem(k); if (v != null) return JSON.parse(v); } catch (e) {}
+    return (k in mem) ? mem[k] : d;
+  }
+  function save(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  var toastT;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+  function copyText(text, okMsg) {
+    function fallback() {
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      toast(ok ? (okMsg || 'Скопировано') : 'Не удалось скопировать: выделите текст вручную');
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { toast(okMsg || 'Скопировано'); }, fallback);
+      } else fallback();
+    } catch (e) { fallback(); }
+  }
+  function h(tag, cls, text) {
+    var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e;
+  }
+  function btn(text, cls, fn) {
+    var b = h('button', 'btn ' + (cls || ''), text); b.type = 'button'; b.addEventListener('click', fn); return b;
+  }
+  function num(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtDur(ms) {
+    var s = Math.floor(Math.abs(ms) / 1000), hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+    return pad(hh) + ':' + pad(mm) + ':' + pad(ss);
+  }
+  function money(n, cur) {
+    if (!isFinite(n)) return '—';
+    return (Math.round(n * 100) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ' + cur;
+  }
+
+  /* ---------- tabs ---------- */
+  var TABS = [['rem', 'Напоминалка'], ['tpl', 'Шаблоны'], ['tr', 'Перевод'], ['calc', 'Цены'], ['ord', 'Заказы']];
+  var tabsEl = $('tabs');
+  function showTab(id) {
+    TABS.forEach(function (t) {
+      $('p-' + t[0]).hidden = t[0] !== id;
+      var b = $('tab-' + t[0]); b.setAttribute('aria-selected', t[0] === id ? 'true' : 'false');
+    });
+    save('tab', id);
+  }
+  TABS.forEach(function (t) {
+    var b = h('button', 'tab', t[1]); b.type = 'button'; b.id = 'tab-' + t[0]; b.setAttribute('role', 'tab');
+    b.addEventListener('click', function () { showTab(t[0]); });
+    tabsEl.appendChild(b);
+  });
+
+  /* ---------- shared settings ---------- */
+  var S = load('settings', { comm: 10, cur: '₽' });
+
+  /* ---------- reminder ---------- */
+  var R = load('rem', { interval: 240, running: false, startedAt: 0, nag: true, log: [] });
+  var audioCtx = null, lastAlert = 0, wake = null;
+
+  function ensureAudio() {
+    try {
+      if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+  function beep() {
+    ensureAudio(); if (!audioCtx) return;
+    try {
+      for (var i = 0; i < 3; i++) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + i * 0.35;
+        o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+        o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + 0.3);
+      }
+    } catch (e) {}
+  }
+  function alertNow() {
+    lastAlert = Date.now(); beep();
+    try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
+    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Пора поднять лоты', { body: 'Откройте FunPay и поднимите предложения.' }); } catch (e) {}
+  }
+  function nextAt() { return R.startedAt + R.interval * 60000; }
+  function startTimer() { ensureAudio(); R.running = true; R.startedAt = Date.now(); lastAlert = 0; save('rem', R); renderRem(); }
+  function today(ts) { return new Date(ts).toDateString() === new Date().toDateString(); }
+  function renderRem() {
+    var el = $('rState'), tm = $('rTimer');
+    if (!R.running) {
+      el.textContent = 'Остановлено'; el.className = 'state'; tm.textContent = fmtDur(R.interval * 60000); tm.className = 'timer';
+      $('rNext').textContent = 'Нажмите «Запустить», когда подняли лоты.';
+    } else {
+      var left = nextAt() - Date.now();
+      if (left > 0) { el.textContent = 'До следующего поднятия'; el.className = 'state on'; tm.textContent = fmtDur(left); tm.className = 'timer';
+        $('rNext').textContent = 'Напомню в ' + new Date(nextAt()).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); }
+      else { el.textContent = 'Пора поднять лоты, просрочено'; el.className = 'state due'; tm.textContent = fmtDur(left); tm.className = 'timer due';
+        $('rNext').textContent = 'Поднимите лоты на сайте и нажмите «Я поднял лоты».'; }
+    }
+    $('rCount').textContent = 'Поднято сегодня: ' + R.log.filter(today).length;
+  }
+  function applyInterval() {
+    var v = num($('rVal').value), u = num($('rUnit').value);
+    if (!(v > 0)) return;
+    R.interval = Math.max(1, Math.round(v * u)); save('rem', R); presetsRender(); renderRem();
+  }
+  function setIntervalMin(min) {
+    if (min % 60 === 0) { $('rVal').value = min / 60; $('rUnit').value = '60'; } else { $('rVal').value = min; $('rUnit').value = '1'; }
+    applyInterval();
+  }
+  var PRESETS = [[30, '30 мин'], [60, '1 ч'], [120, '2 ч'], [240, '4 ч'], [360, '6 ч']];
+  function presetsRender() {
+    var box = $('rPresets'); box.textContent = '';
+    PRESETS.forEach(function (p) {
+      var c = h('button', 'chip', p[1]); c.type = 'button'; c.setAttribute('aria-pressed', R.interval === p[0] ? 'true' : 'false');
+      c.addEventListener('click', function () { setIntervalMin(p[0]); }); box.appendChild(c);
+    });
+  }
+  $('rStart').addEventListener('click', startTimer);
+  $('rDone').addEventListener('click', function () { R.log.push(Date.now()); R.log = R.log.slice(-200); startTimer(); toast('Записано, отсчёт заново'); });
+  $('rStop').addEventListener('click', function () { R.running = false; save('rem', R); renderRem(); });
+  $('rVal').addEventListener('input', applyInterval);
+  $('rUnit').addEventListener('change', applyInterval);
+  $('rNag').addEventListener('change', function () { R.nag = $('rNag').checked; save('rem', R); });
+  $('rTest').addEventListener('click', function () { alertNow(); });
+  $('rNotif').addEventListener('click', function () {
+    try {
+      if (!('Notification' in window)) { toast('Уведомления тут не поддерживаются'); return; }
+      Notification.requestPermission().then(function (p) { toast(p === 'granted' ? 'Уведомления включены' : 'Уведомления не разрешены'); });
+    } catch (e) { toast('Уведомления тут недоступны'); }
+  });
+  $('rWake').addEventListener('click', function () {
+    try {
+      if (wake) { wake.release(); wake = null; $('rWake').textContent = 'Не гасить экран: выкл'; return; }
+      if (!navigator.wakeLock) { toast('Эта функция недоступна'); return; }
+      navigator.wakeLock.request('screen').then(function (w) {
+        wake = w; $('rWake').textContent = 'Не гасить экран: вкл';
+        w.addEventListener('release', function () { wake = null; $('rWake').textContent = 'Не гасить экран: выкл'; });
+      }, function () { toast('Не удалось включить'); });
+    } catch (e) { toast('Не удалось включить'); }
+  });
+  setInterval(function () {
+    renderRem();
+    if (R.running && nextAt() - Date.now() <= 0) {
+      if (!lastAlert || (R.nag && Date.now() - lastAlert >= 60000)) alertNow();
+    }
+  }, 1000);
+  document.addEventListener('visibilitychange', renderRem);
+  $('rNag').checked = !!R.nag;
+  if (R.interval % 60 === 0) { $('rVal').value = R.interval / 60; $('rUnit').value = '60'; } else { $('rVal').value = R.interval; $('rUnit').value = '1'; }
+  presetsRender(); renderRem();
+
+  /* ---------- templates ---------- */
+  var T = load('tpls', [
+    { id: 1, kind: 'Чат', name: 'Приветствие (пример)', text: 'Здравствуйте! Подскажите, пожалуйста, какой товар вас интересует? Отвечу в течение нескольких минут.' },
+    { id: 2, kind: 'Ответ', name: 'Выдача заказа (пример)', text: 'Спасибо за покупку! Данные отправил в чат. Если всё в порядке, подтвердите, пожалуйста, получение заказа на сайте и оставьте отзыв.' },
+    { id: 3, kind: 'Лот', name: 'Описание лота (пример)', text: 'Что входит: ...\nУсловия: ...\nВыдача: сразу после оплаты.\nЕсли есть вопросы, пишите в чат.' }
+  ]);
+  var tKind = 'Все', tEdit = null;
+  function renderKinds() {
+    var box = $('tKinds'); box.textContent = '';
+    ['Все', 'Лот', 'Ответ', 'Чат'].forEach(function (k) {
+      var c = h('button', 'chip', k); c.type = 'button'; c.setAttribute('aria-pressed', tKind === k ? 'true' : 'false');
+      c.addEventListener('click', function () { tKind = k; renderKinds(); renderTpl(); }); box.appendChild(c);
+    });
+  }
+  var confirmDel = null;
+  function renderTpl() {
+    var list = $('tList'); list.textContent = '';
+    var items = T.filter(function (t) { return tKind === 'Все' || t.kind === tKind; });
+    if (!items.length) { list.appendChild(h('div', 'empty', 'Здесь пока пусто. Добавьте шаблон ниже.')); return; }
+    items.forEach(function (t) {
+      var card = h('div', 'card'), head = h('div', 'head');
+      var title = h('h2', null, t.name); head.appendChild(title); head.appendChild(h('span', 'pill', t.kind)); card.appendChild(head);
+      var body = h('div', 'tpl', t.text); card.appendChild(body);
+      var row = h('div', 'row');
+      row.appendChild(btn('Копировать', 'primary sm', function () { copyText(t.text); }));
+      if (t.text.length > 160 || t.text.split('\n').length > 4) row.appendChild(btn('Развернуть', 'sm', function () { body.classList.toggle('open'); }));
+      row.appendChild(btn('Изменить', 'sm', function () { startEdit(t); }));
+      if (confirmDel === t.id) {
+        row.appendChild(btn('Точно удалить', 'sm danger', function () { T = T.filter(function (x) { return x.id !== t.id; }); confirmDel = null; save('tpls', T); renderTpl(); }));
+        row.appendChild(btn('Отмена', 'sm', function () { confirmDel = null; renderTpl(); }));
+      } else row.appendChild(btn('Удалить', 'sm danger', function () { confirmDel = t.id; renderTpl(); }));
+      card.appendChild(row); list.appendChild(card);
+    });
+  }
+  function startEdit(t) {
+    tEdit = t.id; $('tFormTitle').textContent = 'Изменить шаблон'; $('tKind').value = t.kind; $('tName').value = t.name; $('tText').value = t.text;
+    $('tCancel').hidden = false; updTCount(); $('tForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function resetForm() { tEdit = null; $('tFormTitle').textContent = 'Новый шаблон'; $('tName').value = ''; $('tText').value = ''; $('tCancel').hidden = true; updTCount(); }
+  function updTCount() { $('tCount').textContent = $('tText').value.length + ' символов'; }
+  function nextId() { return T.reduce(function (m, t) { return Math.max(m, t.id); }, 0) + 1; }
+  $('tText').addEventListener('input', updTCount);
+  $('tCancel').addEventListener('click', resetForm);
+  $('tSave').addEventListener('click', function () {
+    var name = $('tName').value.trim(), text = $('tText').value;
+    if (!name || !text.trim()) { toast('Заполните название и текст'); return; }
+    if (tEdit != null) { T.forEach(function (t) { if (t.id === tEdit) { t.kind = $('tKind').value; t.name = name; t.text = text; } }); }
+    else T.push({ id: nextId(), kind: $('tKind').value, name: name, text: text });
+    save('tpls', T); resetForm(); renderTpl(); toast('Сохранено');
+  });
+  renderKinds(); renderTpl();
+
+  /* ---------- translation ---------- */
+  function updTr() {
+    var v = $('trRu').value; $('trCount').textContent = v.length + ' символов';
+    $('trLink').href = 'https://translate.google.com/?sl=ru&tl=en&op=translate&text=' + encodeURIComponent(v.slice(0, 4000));
+  }
+  $('trRu').addEventListener('input', updTr);
+  $('trCopy').addEventListener('click', function () { if ($('trEn').value) copyText($('trEn').value, 'Английский текст скопирован'); else toast('Сначала вставьте перевод'); });
+  $('trSave').addEventListener('click', function () {
+    var name = $('trName').value.trim(), ru = $('trRu').value, en = $('trEn').value;
+    if (!name || (!ru.trim() && !en.trim())) { toast('Нужны название и хотя бы один текст'); return; }
+    if (ru.trim()) T.push({ id: nextId(), kind: 'Лот', name: name + ' · RU', text: ru });
+    if (en.trim()) T.push({ id: nextId(), kind: 'Лот', name: name + ' · EN', text: en });
+    save('tpls', T); renderTpl(); toast('Добавлено в шаблоны');
+  });
+  updTr();
+
+  /* ---------- price calculator ---------- */
+  function k() { return 1 - Math.min(Math.max(S.comm, 0), 99) / 100; }
+  function calc() {
+    var want = num($('cWant').value), sell = num($('cSell').value), cur = S.cur || '';
+    $('cPrice').textContent = want >= 0 ? money(Math.ceil(want / k() * 100) / 100, cur) : '—';
+    if (sell >= 0) { $('cNet').textContent = money(sell * k(), cur); $('cFee').textContent = money(sell - sell * k(), cur); }
+    else { $('cNet').textContent = '—'; $('cFee').textContent = '—'; }
+  }
+  $('cComm').value = S.comm; $('cCur').value = S.cur;
+  $('cComm').addEventListener('input', function () { var v = num($('cComm').value); if (v >= 0) { S.comm = v; save('settings', S); calc(); renderOrders(); } });
+  $('cCur').addEventListener('input', function () { S.cur = $('cCur').value; save('settings', S); calc(); renderOrders(); });
+  $('cWant').addEventListener('input', calc); $('cSell').addEventListener('input', calc);
+  calc();
+
+  /* ---------- orders ---------- */
+  var O = load('orders', []);
+  function ordNet(o) { return o.status === 'Выполнен' ? o.price * k() - o.cost : 0; }
+  function renderOrders() {
+    var cur = S.cur || '', done = O.filter(function (o) { return o.status === 'Выполнен'; });
+    var pend = O.filter(function (o) { return o.status === 'Ожидает'; });
+    var gross = done.reduce(function (s, o) { return s + o.price; }, 0);
+    var profit = done.reduce(function (s, o) { return s + ordNet(o); }, 0);
+    var st = $('oStats'); st.textContent = '';
+    [['Выполнено', String(done.length)], ['Ожидает', String(pend.length)], ['Оборот', money(gross, cur)], ['Прибыль', money(profit, cur)]].forEach(function (p) {
+      var d = h('div', 'stat'); d.appendChild(h('b', null, p[1])); d.appendChild(h('span', null, p[0])); st.appendChild(d);
+    });
+    var list = $('oList'); list.textContent = '';
+    if (!O.length) { list.appendChild(h('div', 'empty', 'Заказов пока нет. Добавьте первый выше.')); return; }
+    O.slice().reverse().forEach(function (o) {
+      var card = h('div', 'card order');
+      card.appendChild(h('b', null, o.item));
+      var pr = h('span', ordNet(o) >= 0 ? 'pos' : 'neg', money(ordNet(o), cur)); card.appendChild(pr);
+      var meta = h('div', 'meta');
+      meta.appendChild(h('span', 'sub', o.date + ' · цена ' + money(o.price, cur) + ' · затраты ' + money(o.cost, cur)));
+      var sel = document.createElement('select'); sel.style.width = 'auto';
+      ['Ожидает', 'Выполнен', 'Возврат'].forEach(function (s) { var op = h('option', null, s); if (s === o.status) op.selected = true; sel.appendChild(op); });
+      sel.addEventListener('change', function () { o.status = sel.value; save('orders', O); renderOrders(); });
+      meta.appendChild(sel);
+      meta.appendChild(btn('Удалить', 'sm danger', function () { O = O.filter(function (x) { return x !== o; }); save('orders', O); renderOrders(); }));
+      card.appendChild(meta); list.appendChild(card);
+    });
+  }
+  $('oAdd').addEventListener('click', function () {
+    var item = $('oItem').value.trim(), price = num($('oPrice').value), cost = num($('oCost').value);
+    if (!item || !(price >= 0)) { toast('Укажите, что продали, и цену'); return; }
+    O.push({ date: new Date().toLocaleDateString('ru-RU'), item: item, price: price, cost: cost >= 0 ? cost : 0, status: $('oStatus').value });
+    save('orders', O); $('oItem').value = ''; $('oPrice').value = ''; $('oCost').value = '0'; renderOrders(); toast('Добавлено');
+  });
+  $('oCsv').addEventListener('click', function () {
+    if (!O.length) { toast('Таблица пуста'); return; }
+    var q = function (s) { return '"' + String(s).replace(/"/g, '""') + '"'; };
+    var rows = ['дата,товар,цена,затраты,статус,прибыль'].concat(O.map(function (o) {
+      return [o.date, q(o.item), o.price, o.cost, o.status, Math.round(ordNet(o) * 100) / 100].join(',');
+    }));
+    copyText(rows.join('\n'), 'Таблица скопирована');
+  });
+  renderOrders();
+
+  showTab(load('tab', 'rem'));
+})();
+</script>
+
+<script>
+try { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js"); } catch (e) {}
+</script>
+</body>
+</html>
